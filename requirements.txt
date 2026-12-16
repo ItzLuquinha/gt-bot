@@ -1,0 +1,8 @@
+# Exact pins prevent the host startup command (which uses pip -U) from replacing large wheels.
+# In particular, keep imageio-ffmpeg at 0.8.1: 0.8.2 is a 68 MB Linux wheel and an
+# in-place upgrade temporarily needs space for both the old and new FFmpeg binaries.
+discord.py[voice]==2.7.1
+python-dotenv==1.2.4
+Pillow==12.3.0
+aiohttp==3.14.5
+imageio-ffmpeg==0.8.1

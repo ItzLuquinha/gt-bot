@@ -1,0 +1,55 @@
+# Local bot credentials and developer secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Local SQLite state (never publish member / ticket records)
+data/*
+!data/.gitkeep
+*.sqlite
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+*.db
+*.db-shm
+*.db-wal
+
+# Python / package caches
+.cache/
+pip-wheel-metadata/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# IDE, OS and runtime output
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+logs/
+dist/
+build/
+
+# Ignore a stale pre-rebrand marker if it remains on an existing host.
+.obsolete-db-anchor
+.obsolete-db-anchor.tmp
+
+# GT Bot database-path lock is local to each deployment
+.gt_bot-db-anchor
+.gt_bot-db-anchor.tmp
+
+# Runtime music uploads are temporary; keep the approved library server-managed.
+music/library/*
+!music/library/.gitkeep
+music/uploads/*
+!music/uploads/.gitkeep
