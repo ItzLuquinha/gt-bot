@@ -16,6 +16,7 @@ from typing import Any
 import discord
 
 import config
+import studio_store
 
 LOG = logging.getLogger('gt_bot.message_audit')
 MAX_CACHED = 6000
@@ -62,7 +63,7 @@ def attachment_lines(attachments) -> tuple[str, ...]:
 
 
 def stamp() -> str:
-    return datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+    return studio_store.stamp()
 
 
 @dataclass(frozen=True)
@@ -201,6 +202,8 @@ class MessageAuditService:
     def remember(self, message) -> Snapshot | None:
         if not message.guild or not self.authorized(message.guild.id):
             return None
+        if studio_store.excluded(message.guild.id, message.author.id) or studio_store.private_staff_channel(message.guild.id,message.channel.id):
+            return None
         snap = Snapshot(message.guild.id, message.channel.id, message.id, message.author.id,
                         message.author.bot, message.content,
                         attachment_lines(message.attachments), time.monotonic())
@@ -245,6 +248,8 @@ class MessageAuditService:
     async def on_raw_edit(self, payload):
         if not self.authorized(payload.guild_id):
             return
+        if studio_store.private_staff_channel(payload.guild_id,payload.channel_id):
+            return
         data = getattr(payload, 'data', {})
         # Embed-only/flag-only gateway updates are not text edits.
         if 'content' not in data and 'attachments' not in data:
@@ -273,7 +278,7 @@ class MessageAuditService:
                                              'bot': bool(raw_author.get('bot', False))})()
         author_id = old.author_id if old else getattr(author, 'id', None)
         is_bot = old.is_bot if old else getattr(author, 'bot', True)
-        if author_id is None or is_bot:
+        if author_id is None or is_bot or studio_store.excluded(payload.guild_id, author_id):
             return
         content = data.get('content', old.content if old else '')
         attachments = (attachment_lines(data['attachments']) if 'attachments' in data
@@ -325,7 +330,7 @@ class MessageAuditService:
         if self.suppressed.pop(message_id, 0) > now:
             return
         # Author unknown => cannot establish it's a human; do not log bots by accident.
-        if snap is None or snap.is_bot:
+        if snap is None or snap.is_bot or studio_store.excluded(guild_id, snap.author_id) or studio_store.private_staff_channel(guild_id,channel_id):
             return
         guild = self.bot.get_guild(guild_id)
         if guild:
@@ -346,6 +351,7 @@ class MessageAuditService:
 
     async def report_group(self, guild, snapshots: list[Snapshot]) -> None:
         """Group successful GT Bot spam cleanup; other deletions log individually."""
+        snapshots = [s for s in snapshots if not studio_store.excluded(guild.id, s.author_id) and not studio_store.private_staff_channel(guild.id,s.channel_id)]
         if not snapshots:
             return
         header = f'Mention-spam messages deleted · {len(snapshots)}\nTime: {stamp()}'

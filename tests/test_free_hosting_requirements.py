@@ -6,12 +6,11 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_free_hosting_dependencies_are_exactly_pinned():
     lines = [line.strip() for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
              if line.strip() and not line.lstrip().startswith("#")]
-    assert "discord.py[voice]==2.7.1" in lines
+    assert "discord.py==2.7.1" in lines
     assert "python-dotenv==1.2.4" in lines
     assert "Pillow==12.3.0" in lines
     assert "aiohttp==3.14.5" in lines
-    assert "imageio-ffmpeg==0.8.1" in lines
-    assert not any("imageio-ffmpeg>=" in line for line in lines)
+    assert not any("imageio-ffmpeg" in line or "[voice]" in line for line in lines)
 
 
 def test_backup_retention_is_limited_for_small_host_disks():

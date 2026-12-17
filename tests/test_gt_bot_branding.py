@@ -59,7 +59,7 @@ def test_each_panel_module_points_at_its_own_banner():
 def test_setup_and_startup_names_are_gt_bot_branded():
     main = (ROOT / "main.py").read_text(encoding="utf-8")
     setup = (ROOT / "setup.py").read_text(encoding="utf-8")
-    assert "GT Bot clean release 5.7.3" in main
+    assert "GT Bot release 5.8.0" in main
     assert "GT Bot · server setup" in setup
 
 

@@ -11,6 +11,7 @@ import discord
 from discord.ext import commands
 
 import config
+import studio_store
 import v4_store as store
 from moderation import Cooldowns, top_configured_role
 
@@ -235,7 +236,7 @@ class CommunityService:
             await delete_one(m)
         text = (f'Purge · Moderator: <@{ctx.author.id}> · Channel: <#{ctx.channel.id}>\n'
                 f'Deleted: {succeeded} · Failed: {failed} · Pinned protected · '
-                f'Time: {discord.utils.utcnow().isoformat()}')
+                f'Time: {studio_store.stamp()}')
         if not await self.audit._send(ctx.guild, text):
             LOG.warning('Purge audit summary could not be delivered')
         await self.tell(ctx, f'✓ Purged {succeeded} messages.' +
@@ -329,16 +330,16 @@ class CommunityService:
                 LOG.exception('Bulk role update denied for user %s', member_id)
                 await self.tell(ctx, '✕ Discord rejected the role update. No success reported.')
                 return
-            summary = (f'Added: {", ".join(f"<@&{i}>" for i in added) or "None"}\n'
-                       f'Removed: {", ".join(f"<@&{i}>" for i in removed) or "None"}')
+            summary = (f'Added: {", ".join(studio_store.role_text(guild, i) for i in added) or "None"}\n'
+                       f'Removed: {", ".join(studio_store.role_text(guild, i) for i in removed) or "None"}')
             if legacy_add and len(roles) == 1:
-                await self.tell(ctx, f'✓ Added <@&{roles[0][0].id}> to <@{member_id}>.')
+                await self.tell(ctx, f'✓ Added {studio_store.role_text(guild, roles[0][0].id)} to <@{member_id}>.')
             else:
                 await self.tell(ctx, f'✓ Updated roles for <@{member_id}>.\n{summary}')
             try:
                 await self.audit._send(guild, 'Bulk role update\n'
                            f'Moderator: <@{ctx.author.id}>\nMember: <@{member_id}>\n'
-                           f'{summary}\nTime: {discord.utils.utcnow().isoformat()}')
+                           f'{summary}\nTime: {studio_store.stamp()}')
             except Exception:
                 LOG.exception('Bulk role audit failed; Discord role update already succeeded')
 
@@ -435,7 +436,7 @@ class CommunityService:
         verb = 'Locked' if action=='lock' else 'Unlocked'
         await self.audit._send(ctx.guild, f'Lockdown {action}\nModerator: <@{ctx.author.id}>\n'
                                f'Completed: {len(successes)} · Failed: {len(failures)}\n'
-                               f'Time: {discord.utils.utcnow().isoformat()}')
+                               f'Time: {studio_store.stamp()}')
         await self.tell(ctx, f'✓ {verb} {len(successes)} channel(s).'
                        + (f' ⚠ Failed: {", ".join(f"<#{x}>" for x in failures)[:1500]}' if failures else '')
                        + (f' Already: {len(already)}.' if already else ''))

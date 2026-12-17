@@ -1,13 +1,13 @@
 # GT Bot | GT Studios
 
-A private, single-server Discord bot based on release 5.7.3. Python 3.12; Discord Components V2. The eight branded cards use the supplied white GT logo as a compact right-side thumbnail. The original black-background mark is provided at `assets/gt_bot-avatar.png` for your Discord application profile.
+A private, single-server Discord bot release 5.8.0. Python 3.12; Discord Components V2. The eight branded cards use the supplied white GT logo as a compact right-side thumbnail. The original black-background mark is provided at `assets/gt_bot-avatar.png` for your Discord application profile.
 
 ## First setup (new studio)
 
 1. Create a Discord application in the Developer Portal, name it **GT Bot**, create its bot user, and upload `assets/gt_bot-avatar.png` as its avatar. The code sets the server nickname where permitted; the global application name and avatar are controlled in the portal.
 2. Enable **Server Members Intent** and **Message Content Intent** in the portal. Invite the bot with the `bot` and `applications.commands` scopes. Grant only the permissions needed for enabled features. Move its role above roles it must manage. Keep a private moderation log and private ticket transcript channel.
 3. Install Python 3.12 and dependencies: `python -m pip install -r requirements.txt`. Copy `.env.example` to `.env` and set `DISCORD_TOKEN` privately. Default SQLite path: `data/gt_bot.sqlite3`.
-4. Run `python setup.py`. Enter your own guild, log channel and role IDs, then configure the desired features. IDs can be copied with Discord Developer Mode. All optional features you do not need can be left unset. Manual verification uses the Verified role from this setup. Transcript viewers must be explicitly approved.
+4. Run `python setup_panel.py` or build and open `GT-Bot-Setup.exe` (see UPDATE-5.8.md). Open or create your database and configure the desired features. IDs can be copied with Discord Developer Mode. All optional features you do not need can be left unset. Manual verification uses the Verified role from this setup. Transcript viewers must be explicitly approved.
 5. Run `python preflight.py` and then `python main.py`. For non-admin staff slash command visibility, configure per-command role overrides under Server Settings > Integrations > GT Bot. Run `python slash_visibility_doctor.py` to see the needed overrides. The bot separately enforces its own configured permissions.
 6. Test in a private server first: open and close a ticket, verify a test member, preview and publish an announcement/update, check welcome messages, and test authorized moderation. Test the honeypot only in a private test channel; it automatically quarantines users for 24 hours.
 
@@ -21,10 +21,12 @@ A private, single-server Discord bot based on release 5.7.3. Python 3.12; Discor
 | Publishing | !embed, !update | /embed, /update |
 | Utilities | !verify, !robloxstatus | /verify, /robloxstatus |
 | Tickets | !blackticket, !unblackticket | /blackticket, /unblackticket |
-| Music | !play, !skip, !pause, !resume, !queue, !nowplaying, !stop, !leave | /play, /skip, /pause, /resume, /queue, /nowplaying, /stop, /leave |
+| Reminders | !reminder | /reminder |
+| Coin flip | !coinflip, !flipcoin | /coinflip, /flipcoin |
+| Activity log exceptions | Desktop setup | /logexception |
 | God's Eyes (admin only, opt-in) | !god'seyes status, enable, disable, logs, channel add/remove/list, clearstrike, rule approve, test | None |
 
-`!mute @member 10s reason` supports Discord timeouts from 1 second to 28 days. Quarantine lasts 24 hours and maintains role/channel isolation. Staff role delegation does not bypass Discord's role hierarchy. `!update` and `/update` are administrator-only. Use `!embed` or `/embed` for an announcement composer with a private preview and guarded mentions. Set optional `GT_BOT_DOWNLOAD_URL` to an HTTPS studio URL to show a Download button; it is omitted by default. Update headings use portable markers instead of another guild's custom emojis. Music is limited to approved local tracks and rights-confirmed uploads (see `music/README.md`).
+`!mute @member 10s reason` supports Discord timeouts from 1 second to 28 days. Quarantine lasts 24 hours and maintains role/channel isolation. Staff role delegation does not bypass Discord's role hierarchy. `!update` and `/update` are administrator-only. Use `!embed` or `/embed` for an announcement composer with a private preview and guarded mentions. Set optional `GT_BOT_DOWNLOAD_URL` to an HTTPS studio URL to show a Download button; it is omitted by default. Update headings use portable markers instead of another guild's custom emojis. Optional dropdown responses are private and survive restarts.
 
 ## Features without commands
 
@@ -38,7 +40,7 @@ A private, single-server Discord bot based on release 5.7.3. Python 3.12; Discor
 
 ## Storage and security
 
-This is a fresh studio distribution: no prior guild configuration, member records, SQLite databases, backups, Git history or token are included. Setup creates a database. Once configured, preserve the active `data/gt_bot.sqlite3` and the deployment anchor. Backups rotate to three recent snapshots. Keep an independent offline backup. Do not reuse the previous studio's configuration or credentials. Do not publish `.env`, SQLite files or private music uploads. If switching an existing deployment instead of starting fresh, back up the original and plan a separate data migration; the old component IDs and environment names are not retained.
+This is a fresh studio distribution: no prior guild configuration, member records, SQLite databases, backups, Git history or token are included. Setup creates a database. Once configured, preserve the active `data/gt_bot.sqlite3` and the deployment anchor. Backups rotate to three recent snapshots. Keep an independent offline backup. Do not reuse the previous studio's configuration or credentials. Do not publish `.env`, SQLite files. For an existing GT Bot deployment, keep its live database. Version 5.8 automatically migrates it in place. See UPDATE-5.8.md.
 
 ## Hosting
 

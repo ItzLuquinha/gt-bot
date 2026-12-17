@@ -63,8 +63,6 @@ def initialize(conn: sqlite3.Connection) -> None:
             state TEXT NOT NULL CHECK(state IN ('creating','open','closing','closed')),
             created_at TEXT NOT NULL, closed_at TEXT
         );
-        CREATE UNIQUE INDEX IF NOT EXISTS tickets_one_active_per_user
-            ON tickets(guild_id,owner_id) WHERE state IN ('creating','open','closing');
         CREATE TABLE IF NOT EXISTS ticket_blacklist (
             guild_id INTEGER NOT NULL CHECK(guild_id>0),
             member_id INTEGER NOT NULL CHECK(member_id>0),
@@ -275,10 +273,10 @@ def all_lock_states(db_path=None):
         return {int(r['channel_id']):r['state'] for r in conn.execute('SELECT * FROM lockdowns')}
 
 
-def open_ticket(guild_id: int, owner_id: int, issue: str, db_path=None) -> int:
+def open_ticket(guild_id: int, owner_id: int, issue: str, db_path=None, *, panel_kind="public") -> int:
     with config.connect(db_path) as conn:
-        cur=conn.execute('INSERT INTO tickets (guild_id,owner_id,issue,state,created_at) VALUES (?,?,?,?,?)',
-                         (guild_id,owner_id,issue,'creating',now()))
+        cur=conn.execute('INSERT INTO tickets (guild_id,owner_id,issue,state,created_at,panel_kind) VALUES (?,?,?,?,?,?)',
+                         (guild_id,owner_id,issue,'creating',now(),panel_kind))
         return int(cur.lastrowid)
 
 

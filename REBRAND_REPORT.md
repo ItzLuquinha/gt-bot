@@ -18,5 +18,5 @@ The source archive was based on release 5.7.3. It contained 93 Python files, eig
 - All 93 original Python files compile successfully; one new layout regression test module was added.
 - Deployment preflight: passed, including artwork, command wiring and retired-brand scan.
 - Pytest: 328 passed, 7 skipped. All skips were related to the unavailable Discord library. The dependency could not be installed from the available package source in the testing environment.
-- Real Discord login, application profile changes, actual panel rendering, permissions and voice playback were not tested. Follow the private-guild acceptance steps in README.md before production.
+- Real Discord login, application profile changes, actual panel rendering, permissions  were not tested. Follow the private-guild acceptance steps in README.md before production.
 - The RPG remains paused; God's Eyes remains opt-in. No external deployment was performed.

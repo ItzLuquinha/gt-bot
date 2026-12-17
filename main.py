@@ -25,14 +25,14 @@ from godseyes import register_listeners as register_godseyes
 from slash_commands import register_commands as register_slash_commands, sync_guild
 from roblox_updates import register_listeners as register_roblox_update_listeners
 from admin_utility_commands import register_commands as register_admin_utility_commands
-from music import register_commands as register_music_commands
+from studio_commands import register_commands as register_studio_commands
 
 LOG = logging.getLogger("gt_bot")
 
 
 def create_bot() -> commands.Bot:
     config.initialize()
-    LOG.info("GT Bot clean release 5.7.3 • GT Studios edition")
+    LOG.info("GT Bot release 5.8.0 • GT Studios edition")
     LOG.info('GT Bot persistence active; SQLite path: %s', config.database_path())
     intents = discord.Intents.default()
     intents.message_content = True
@@ -57,8 +57,7 @@ def create_bot() -> commands.Bot:
     register_roblox_update_listeners(bot)
     LOG.info("Roblox Update Tracker registered (Windows/macOS/Android/iOS).")
     register_admin_utility_commands(bot)
-    register_music_commands(bot)
-    LOG.info("GT Bot Music commands registered for same-voice-channel listeners.")
+    register_studio_commands(bot)
     LOG.info("The Pure Run RPG is paused; RPG listeners and scheduler are not registered.")
     register_godseyes(bot, audit)
     bot.add_listener(community.reconcile_locks, "on_ready")
@@ -87,7 +86,7 @@ def create_bot() -> commands.Bot:
         nonlocal rpg_pause_attempted
         settings = config.get_settings()
         if settings is None:
-            LOG.warning("GT Bot connected as %s. LOCKED: run python setup.py.", bot.user)
+            LOG.warning("GT Bot connected as %s. LOCKED: configure with GT Bot Setup.", bot.user)
         else:
             LOG.info("GT Bot connected as %s. Authorized guild ID: %s", bot.user, settings.guild_id)
             guild = bot.get_guild(settings.guild_id)

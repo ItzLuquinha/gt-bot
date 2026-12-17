@@ -77,23 +77,14 @@ def main() -> int:
         print("pip cache: not found or unavailable")
 
     print("Installed dependency versions:")
-    for package in ("discord.py", "PyNaCl", "davey", "imageio-ffmpeg", "aiohttp", "Pillow", "python-dotenv"):
+    for package in ("discord.py", "aiohttp", "Pillow", "python-dotenv"):
         try:
             version = metadata.version(package)
         except metadata.PackageNotFoundError:
             version = "NOT INSTALLED"
         print(f"  {package}: {version}")
 
-    try:
-        imageio_version = metadata.version("imageio-ffmpeg")
-    except metadata.PackageNotFoundError:
-        imageio_version = None
-    if imageio_version == "0.8.1":
-        print("PASS: imageio-ffmpeg is on the pinned low-disk version 0.8.1")
-    elif imageio_version:
-        print(f"WARNING: imageio-ffmpeg {imageio_version} is installed; requirements pin it to 0.8.1")
-    else:
-        print("WARNING: imageio-ffmpeg is missing; music voice playback will not work")
+
     return 0
 
 

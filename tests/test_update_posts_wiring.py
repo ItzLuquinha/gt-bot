@@ -121,9 +121,9 @@ def test_release_metadata_bumped_for_update_and_ticket_blacklist():
     main = (ROOT / "main.py").read_text(encoding="utf-8")
     preflight = (ROOT / "preflight.py").read_text(encoding="utf-8")
     tracker = (ROOT / "roblox_updates.py").read_text(encoding="utf-8")
-    assert "release 5.7.3" in main
-    assert 'RELEASE_BUILD = "5.7.3"' in preflight
-    assert "Update-Tracker/5.7.3" in tracker
+    assert "release 5.8.0" in main
+    assert 'RELEASE_BUILD = "5.8.0"' in preflight
+    assert "Update-Tracker/5.8.0" in tracker
     tickets = (ROOT / "tickets.py").read_text(encoding="utf-8")
     assert "name='blackticket'" in tickets
     assert "name='unblackticket'" in tickets

@@ -15,6 +15,7 @@ import discord
 from discord.ext import commands
 
 import config
+import announcement_dropdown as dropdown
 from announcement_content import (
     AnnouncementInputError,
     BANNER_FILENAME,
@@ -49,6 +50,8 @@ class Draft:
     publishing: bool = False
     published: bool = False
     canceled: bool = False
+    menu_options: list | None = None
+    menu_id: int | None = None
 
     @property
     def image_filename(self) -> str | None:
@@ -132,6 +135,8 @@ class AnnouncementLayout(discord.ui.LayoutView):
     def __init__(self, draft: Draft) -> None:
         super().__init__(timeout=None)
         self.add_item(announcement_container(draft))
+        if draft.menu_options:
+            self.add_item(discord.ui.ActionRow(dropdown.Menu(draft.menu_options,draft.menu_id)))
 
 
 async def ephemeral_error(interaction: discord.Interaction, message: str) -> None:
@@ -150,9 +155,12 @@ class ComposeModal(discord.ui.Modal, title="GT Bot · Create announcement"):
     image_link = discord.ui.TextInput(label="Optional image URL (HTTPS)", required=False,
                                       placeholder="https://example.com/image.png", max_length=2000)
 
+    menu = discord.ui.TextInput(label="Dropdown options (optional)",style=discord.TextStyle.paragraph,required=False,placeholder="Rules | Read the rules here",max_length=4000)
+
     def __init__(self, draft: Draft) -> None:
         super().__init__(timeout=600)
         self.draft = draft
+        self.menu.default = "\n".join(f"{a} | {b}" for a,b in (draft.menu_options or [])) or None
         self.announcement_title.default = draft.title or None
         self.message.default = draft.body or None
         self.image_link.default = draft.image_url or None
@@ -168,6 +176,7 @@ class ComposeModal(discord.ui.Modal, title="GT Bot · Create announcement"):
             body = clean_body(self.message.value)
             body = prepare_announcement_mentions(body, interaction.guild).body
             image_url = clean_image_url(self.image_link.value)
+            self.draft.menu_options = dropdown.parse_options(self.menu.value)
             self.draft.title = title
             self.draft.body = body
             self.draft.image_url = image_url
@@ -177,7 +186,7 @@ class ComposeModal(discord.ui.Modal, title="GT Bot · Create announcement"):
                 view=view, files=upload_files(self.draft), ephemeral=True,
                 allowed_mentions=discord.AllowedMentions.none(),
             )
-        except (AnnouncementError, AnnouncementInputError) as exc:
+        except (AnnouncementError, AnnouncementInputError, ValueError) as exc:
             await ephemeral_error(interaction, str(exc))
         except (discord.Forbidden, discord.HTTPException):
             LOG.exception("Could not send announcement preview")
@@ -193,6 +202,8 @@ class PreviewView(discord.ui.LayoutView):
         self.draft = draft
         self.revision = draft.revision
         self.add_item(announcement_container(draft))
+        if draft.menu_options:
+            self.add_item(discord.ui.ActionRow(dropdown.Menu(draft.menu_options)))
         edit = discord.ui.Button(label="Edit", style=discord.ButtonStyle.secondary)
         publish = discord.ui.Button(label="Publish", style=discord.ButtonStyle.success)
         cancel = discord.ui.Button(label="Cancel", style=discord.ButtonStyle.danger)
@@ -256,6 +267,8 @@ class PreviewView(discord.ui.LayoutView):
                 roles=[discord.Object(id=role_id) for role_id in parsed_mentions.role_ids],
                 replied_user=False,
             )
+            if self.draft.menu_options:
+                self.draft.menu_id = dropdown.save(self.draft.guild_id,self.draft.menu_options)
             await channel.send(
                 view=AnnouncementLayout(self.draft),
                 files=upload_files(self.draft),
@@ -352,6 +365,8 @@ class StartView(discord.ui.View):
                 view=WizardView(self.draft), ephemeral=True,
                 allowed_mentions=discord.AllowedMentions.none(),
             )
+            try: await interaction.message.delete()
+            except (discord.Forbidden,discord.HTTPException): pass
         except AnnouncementError as exc:
             await ephemeral_error(interaction, str(exc))
         except (discord.Forbidden, discord.HTTPException):
@@ -390,9 +405,13 @@ class AnnouncementService:
                 draft.image_bytes = await attachment.read()
                 if len(draft.image_bytes) > 7 * 1024 * 1024:
                     raise AnnouncementError("✕ Image must be under 7 MB.")
-            await ctx.send("GT Bot · Announcement composer", view=StartView(draft),
-                           allowed_mentions=discord.AllowedMentions.none())
-        except (AnnouncementError, AnnouncementInputError) as exc:
+            if getattr(ctx, 'interaction', None):
+                await ctx.send("GT Bot · Select a channel, then write your announcement.", view=WizardView(draft),ephemeral=True,allowed_mentions=discord.AllowedMentions.none())
+            else:
+                try: await ctx.message.delete()
+                except (discord.Forbidden,discord.HTTPException): pass
+                await ctx.send(f"<@{ctx.author.id}> · Open your private composer.", view=StartView(draft),delete_after=60,allowed_mentions=discord.AllowedMentions.none())
+        except (AnnouncementError, AnnouncementInputError, ValueError) as exc:
             await ctx.send(str(exc), allowed_mentions=discord.AllowedMentions.none())
         except (discord.Forbidden, discord.HTTPException):
             LOG.exception("Cannot open announcement composer")
@@ -403,6 +422,7 @@ class AnnouncementService:
 
 def register_commands(bot: commands.Bot) -> None:
     service = AnnouncementService()
+    dropdown.restore(bot)
 
     @bot.command(name="embed")
     async def embed(ctx: commands.Context, *, args: str = "") -> None:

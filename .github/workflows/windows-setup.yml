@@ -1,0 +1,20 @@
+name: Build Windows setup EXE
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['setup_panel.py', 'studio_store.py', 'config.py', 'requirements-setup.txt', '.github/workflows/windows-setup.yml']
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-setup.txt
+      - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name GT-Bot-Setup --collect-data tzdata --add-data "assets/gt_bot-avatar.png;assets" setup_panel.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GT-Bot-Setup-Windows
+          path: dist/GT-Bot-Setup.exe

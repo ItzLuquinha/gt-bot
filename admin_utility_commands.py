@@ -15,6 +15,8 @@ from discord import app_commands
 from discord.ext import commands
 
 import config
+import studio_store
+import verification_roles
 import quarantine_store
 import roblox_updates_store
 from utility_access import manual_verified_role_id, member_has_utility_permission
@@ -162,19 +164,29 @@ class AdminUtilityCommands:
                 quarantine_record is not None):
             return "✕ Quarantined members cannot be manually verified."
 
-        if any(existing.id == role.id for existing in fresh_target.roles):
+        try:
+            already = verification_roles.complete(fresh_target,role)
+        except ValueError as exc:
+            return str(exc)
+        if already:
             return f"{discord.utils.escape_markdown(fresh_target.display_name)} is already verified."
 
         lock = self.verify_locks.setdefault((guild.id, fresh_target.id), asyncio.Lock())
         async with lock:
             # Re-check the only mutable precondition that can change while queued.
-            if any(existing.id == role.id for existing in fresh_target.roles):
+            try:
+                already = verification_roles.complete(fresh_target,role)
+            except ValueError as exc:
+                return str(exc)
+            if already:
                 return f"{discord.utils.escape_markdown(fresh_target.display_name)} is already verified."
             try:
-                await fresh_target.add_roles(
-                    role,
+                await verification_roles.apply(
+                    fresh_target, role,
                     reason=f"Manual GT Bot verification by {fresh_actor} ({fresh_actor.id})",
                 )
+            except ValueError as exc:
+                return str(exc)
             except discord.Forbidden:
                 LOG.exception("Discord rejected manual Verified-role grant for %s", fresh_target.id)
                 return "✕ Discord denied the role assignment. Check GT Bot role hierarchy and Manage Roles."
@@ -205,7 +217,7 @@ class AdminUtilityCommands:
             )
             embed.add_field(name="Moderator", value=f"{actor} (`{actor.id}`)", inline=False)
             embed.add_field(name="Member", value=f"{target} (`{target.id}`)", inline=False)
-            embed.add_field(name="Role granted", value=f"`{verified_role_id}`", inline=False)
+            embed.add_field(name="Role granted", value=studio_store.role_text(guild,verified_role_id), inline=False)
             await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
         except Exception:
             LOG.exception("Could not log manual verification for member %s", target.id)

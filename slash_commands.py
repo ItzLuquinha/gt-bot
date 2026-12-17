@@ -86,11 +86,11 @@ async def invoke(interaction: discord.Interaction, action: str, handler, *args):
     if not can_invoke(interaction, action):
         # Authorization failures are public per the requested moderation style.
         await interaction.response.send_message('✕ Insufficient permissions.',
-            ephemeral=False, allowed_mentions=discord.AllowedMentions.none())
+            ephemeral=(action == "embed"), allowed_mentions=discord.AllowedMentions.none())
         return
     # Acknowledging immediately avoids "didn't respond in time" on fetch_member,
     # Discord REST calls, bulk purge, or SQLite I/O.
-    await interaction.response.defer(thinking=True, ephemeral=False)
+    await interaction.response.defer(thinking=True, ephemeral=(action == "embed"))
     await handler(SlashContext(interaction), *args)
 
 

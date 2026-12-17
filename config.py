@@ -169,6 +169,8 @@ def initialize(db_path: Path | str | None = None) -> None:
         # announcements across restarts without touching existing GT Bot state.
         import roblox_updates_store
         roblox_updates_store.initialize(conn)
+        import studio_store
+        studio_store.initialize(conn)
     if db_path is None:
         # A configured installation must never silently lose its saved path.
         with connect() as conn:

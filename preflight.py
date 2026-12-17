@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
-RELEASE_BUILD = "5.7.3"
+RELEASE_BUILD = "5.8.0"
 
 
 def main() -> int:
@@ -109,7 +109,7 @@ def main() -> int:
     required_modules = ['main.py', 'panel_recovery.py', 'state_safety.py', 'tickets.py', 'rpg_pause.py',
                         'pure_run.py', 'pure_run_engine.py', 'pure_run_events.py', 'pure_run_data.py', 'pure_run_ui.py',
                         'roblox_updates.py', 'roblox_updates_store.py', 'roblox_update_sources.py',
-                        'admin_utility_commands.py', 'utility_access.py', 'setup.py', 'update_posts.py', 'music.py', 'hosting_doctor.py']
+                        'admin_utility_commands.py', 'utility_access.py', 'setup.py', 'update_posts.py', 'studio_commands.py', 'studio_store.py', 'setup_panel.py', 'hosting_doctor.py']
     for name in required_modules:
         p = ROOT / name
         try:
@@ -200,18 +200,6 @@ def main() -> int:
         assets / 'gt_bot-roblox-banner-white.webp',
         assets / 'gt_bot-game-banner-white.webp',
     ]
-    if not (ROOT / 'music' / 'library').is_dir():
-        issues.append('Music library folder is missing.')
-    elif (ROOT / 'music' / 'library' / '.gitkeep').exists():
-        print('PASS: GT Bot Music library folder is present (no tracks are bundled)')
-    music_source = (ROOT / 'music.py').read_text(encoding='utf-8')
-    requirements_text = (ROOT / 'requirements.txt').read_text(encoding='utf-8')
-    if 'discord.py[voice]' not in requirements_text or 'imageio-ffmpeg' not in requirements_text:
-        issues.append('Music voice dependencies are missing from requirements.txt.')
-    if 'imageio-ffmpeg==0.8.1' not in requirements_text:
-        issues.append('Low-disk hosting pin is missing: imageio-ffmpeg must remain at 0.8.1 to avoid the 68 MB 0.8.2 wheel upgrade.')
-    else:
-        print('PASS: FFmpeg wheel pinned to installed 0.8.1; avoids large startup upgrade/download')
     try:
         state_safety_text = (ROOT / 'state_safety.py').read_text(encoding='utf-8')
         if 'MAX_BACKUPS = 3' not in state_safety_text:
@@ -220,13 +208,6 @@ def main() -> int:
             print('PASS: SQLite startup backup retention limited to three snapshots')
     except OSError as exc:
         issues.append(f'Cannot inspect backup retention policy: {exc}')
-    if 'same voice channel' not in music_source.lower() or 'confirm_rights' not in music_source:
-        issues.append('Music listener permissions or audio-upload rights confirmation is missing.')
-    if 'register_music_commands(bot)' not in main_text:
-        issues.append('GT Bot Music commands are not registered in main.py.')
-    else:
-        print('PASS: GT Bot Music command registration and voice dependencies are present')
-
     # RPG assets stay in the project so saved game data can be re-enabled later.
     # The paused runtime does not import or start the game service during preflight.
     run_assets = assets / 'run'

@@ -17,6 +17,8 @@ import discord
 from PIL import Image, ImageDraw, ImageFont
 
 import config
+import studio_store
+import verification_roles
 import quarantine_store
 from moderation import protected_staff
 import security_store as store
@@ -213,8 +215,11 @@ class SecurityService:
             return '✕ Verification is not configured.'
         if getattr(member, 'bot', False):
             return '✕ Bots cannot verify.'
-        if any(r.id == role.id for r in member.roles):
-            return '✓ Already verified.'
+        try:
+            if verification_roles.complete(member,role):
+                return '✓ Already verified.'
+        except ValueError as exc:
+            return str(exc)
         quarantine_id = config.get_settings().quarantine_role_id
         if (quarantine_store.get(guild.id, member.id) is not None or
                 any(r.id == quarantine_id for r in member.roles)):
@@ -281,14 +286,14 @@ class SecurityService:
             if status in {'locked', 'cooldown'}:
                 return '✕ Too many attempts. Try again in 15 minutes.'
             try:
-                await member.add_roles(role, reason='GT Bot verification completed')
-            except (discord.Forbidden, discord.HTTPException):
+                await verification_roles.apply(member, role, 'GT Bot verification completed')
+            except (discord.Forbidden, discord.HTTPException, ValueError):
                 LOG.exception('Could not grant verified role to %s', member.id)
                 return '✕ Could not assign Verified role. Contact staff.'
             # Treat successful Discord role assignment as the transaction commit.
             self.challenges.consume(guild.id, member.id, nonce)
         try:
-            await self.log(guild, f'Verified member: <@{member.id}> | Role: <@&{role.id}>')
+            await self.log(guild, f'Verified member: <@{member.id}> | Role: {studio_store.role_text(guild,role.id)}')
         except Exception:
             LOG.exception('Verification succeeded but logging failed for %s', member.id)
         return '✓ Verified. Welcome!'

@@ -48,8 +48,5 @@ build/
 .gt_bot-db-anchor
 .gt_bot-db-anchor.tmp
 
-# Runtime music uploads are temporary; keep the approved library server-managed.
-music/library/*
-!music/library/.gitkeep
-music/uploads/*
-!music/uploads/.gitkeep
+.venv-setup/
+*.spec

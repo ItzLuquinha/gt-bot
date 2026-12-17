@@ -18,7 +18,7 @@ ROBLOX_BANNER = Path(__file__).resolve().parent / "assets" / "gt_bot-roblox-bann
 ROBLOX_BANNER_NAME = "gt_bot-roblox-banner-white.webp"
 POLL_SECONDS = 90
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=20, connect=8)
-USER_AGENT = "GT Bot-Roblox-Update-Tracker/5.7.3 (+Discord bot)"
+USER_AGENT = "GT Bot-Roblox-Update-Tracker/5.8.0 (+Discord bot)"
 
 PLATFORM_INFO = {
     "windows": {

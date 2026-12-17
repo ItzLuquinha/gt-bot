@@ -16,6 +16,7 @@ import discord
 from discord.ext import commands
 
 import config
+import studio_store
 import v4_store as store
 from panel_recovery import classify_panel
 from utility_access import member_has_utility_permission
@@ -35,10 +36,10 @@ def transcript_viewer_role_ids(guild_id: int) -> set[int]:
     return store.ticket_log_viewer_role_ids()
 
 
-def support_member(member) -> bool:
+def support_member(member, kind="public") -> bool:
     if member.guild_permissions.administrator:
         return True
-    ids=store.support_role_ids()
+    ids=studio_store.settings()["staff_support_roles"] if kind=="staff" else store.support_role_ids()
     return any(r.id in ids for r in getattr(member,'roles',()))
 
 
@@ -62,9 +63,10 @@ class TicketModal(discord.ui.Modal, title='GT Bot · Open support ticket'):
                  style=discord.TextStyle.paragraph, required=True, min_length=5,
                  max_length=MAX_ISSUE)
 
-    def __init__(self, service):
+    def __init__(self, service, kind="public"):
         super().__init__()
         self.service=service
+        self.kind=kind
 
     async def on_submit(self, interaction: discord.Interaction):
         if not context_ok(interaction):
@@ -72,7 +74,7 @@ class TicketModal(discord.ui.Modal, title='GT Bot · Open support ticket'):
             return
         await interaction.response.defer(ephemeral=True,thinking=True)
         try:
-            result=await self.service.open_ticket(interaction.guild,interaction.user,str(self.issue.value))
+            result=await self.service.open_ticket(interaction.guild,interaction.user,str(self.issue.value), self.kind)
         except Exception:
             LOG.exception('Ticket creation failed unexpectedly')
             result='✕ Unable to open ticket.'
@@ -81,30 +83,34 @@ class TicketModal(discord.ui.Modal, title='GT Bot · Open support ticket'):
 
 
 class OpenTicketButton(discord.ui.Button):
-    def __init__(self, service):
+    def __init__(self, service, kind="public"):
         super().__init__(label='Open Ticket',style=discord.ButtonStyle.primary,
-                         emoji='🎫',custom_id='gt_bot:ticket:open:v1')
+                         emoji='🎫',custom_id='gt_bot:ticket:open:v1' if kind=='public' else 'gt_bot:ticket:staff:v1')
         self.service=service
+        self.kind=kind
 
     async def callback(self, interaction):
-        if not context_ok(interaction) or interaction.channel_id != store.get_community().ticket_panel_channel_id:
+        panel_id=studio_store.settings()["staff_panel_channel_id"] if self.kind=="staff" else store.get_community().ticket_panel_channel_id
+        if not context_ok(interaction) or interaction.channel_id != panel_id:
             await respond(interaction,'✕ Ticket panel is no longer active here.')
             return
-        await interaction.response.send_modal(TicketModal(self.service))
+        if self.kind=="staff" and not self.service.staff_request_allowed(interaction.user):
+            return await respond(interaction,"✕ Staff access only.")
+        await interaction.response.send_modal(TicketModal(self.service,self.kind))
 
 
 class TicketPanel(discord.ui.LayoutView):
-    def __init__(self, service):
+    def __init__(self, service, kind="public"):
         super().__init__(timeout=None)
         # Components V2 layout order: thumbnail beside heading.
         self.add_item(discord.ui.Container(
             discord.ui.Section(
-                discord.ui.TextDisplay('## Support Center'),
-                discord.ui.TextDisplay('Need help? Open a private ticket to speak with our moderation team.'),
+                discord.ui.TextDisplay('## Staff Support' if kind=='staff' else '## Support Center'),
+                discord.ui.TextDisplay('Open a confidential ticket with senior staff.' if kind=='staff' else 'Need help? Open a private ticket to speak with our moderation team.'),
                 accessory=discord.ui.Thumbnail(f'attachment://{BANNER_FILE}', description='GT Bot logo')),
             discord.ui.Separator(visible=False),
             discord.ui.TextDisplay('-# GT Bot • Private support'),
-            discord.ui.ActionRow(OpenTicketButton(service)),
+            discord.ui.ActionRow(OpenTicketButton(service,kind)),
             accent_colour=ACCENT,
         ))
 
@@ -158,7 +164,7 @@ class CloseButton(discord.ui.Button):
         if not row or row['state']!='open':
             await respond(interaction,'✕ This is not an open ticket.')
             return
-        if not (interaction.user.id==row['owner_id'] or support_member(interaction.user)):
+        if not (interaction.user.id==row['owner_id'] or support_member(interaction.user,row.get("panel_kind","public"))):
             await respond(interaction,'✕ Insufficient permissions.')
             return
         await interaction.response.send_message('Close this ticket? A transcript will be saved.',
@@ -222,6 +228,7 @@ class TicketService:
         self.panel_stale_checked=set()
         self.panel_bound_message_id=None
         bot.add_view(TicketPanel(self))
+        bot.add_view(TicketPanel(self,"staff"))
         bot.add_view(CloseView(self))
 
     def configured(self,guild):
@@ -315,6 +322,52 @@ class TicketService:
             return None
         return c,panel,category,logs,roles
 
+    def staff_request_allowed(self, member):
+        ids=studio_store.settings()['staff_request_roles']
+        return member.guild_permissions.administrator or any(r.id in ids for r in member.roles)
+
+    def staff_configured(self,guild):
+        st=config.get_settings(); c=studio_store.settings(); public=store.get_community()
+        if not st or guild.id!=st.guild_id or not guild.me: return None
+        panel,category,logs=(guild.get_channel(c[k]) if c[k] else None for k in ('staff_panel_channel_id','staff_category_id','staff_log_channel_id'))
+        if not isinstance(panel,discord.TextChannel) or not isinstance(category,discord.CategoryChannel) or not isinstance(logs,discord.TextChannel): return None
+        if panel.id==public.ticket_panel_channel_id or logs.id==public.ticket_log_channel_id: return None
+        ids=c['staff_support_roles']; request=c['staff_request_roles']
+        if not ids or not request or guild.default_role.id in ids|request or ids & request: return None
+        roles=[guild.get_role(r) for r in ids]
+        if any(r is None for r in roles): return None
+        if not guild.me.guild_permissions.manage_channels: return None
+        if not all(getattr(panel.permissions_for(guild.me),p,False) for p in ('view_channel','send_messages','attach_files','read_message_history')): return None
+        if not all(getattr(logs.permissions_for(guild.me),p,False) for p in ('view_channel','send_messages','attach_files')): return None
+        bot_role_ids={r.id for r in guild.me.roles if getattr(getattr(r,'tags',None),'bot_id',None)==guild.me.id}
+        for role in guild.roles:
+            if role.id not in ids|bot_role_ids and not role.permissions.administrator and logs.permissions_for(role).view_channel: return None
+        for target in logs.overwrites:
+            if isinstance(target,discord.Member) and target.id!=guild.me.id and not support_member(target,'staff') and logs.permissions_for(target).view_channel: return None
+        return c,panel,category,logs,roles
+
+    async def staff_startup(self):
+        async with self.startup_lock:
+            st=config.get_settings(); guild=self.bot.get_guild(st.guild_id) if st else None
+            if not guild: return
+            details=self.staff_configured(guild)
+            if not details: return
+            c,panel,_,_,_=details
+            mid=c['staff_panel_message_id']
+            try:
+                if mid:
+                    try:
+                        msg=await panel.fetch_message(mid)
+                        if msg.author.id!=self.bot.user.id: return
+                        self.bot.add_view(TicketPanel(self,'staff'),message_id=msg.id)
+                        return
+                    except discord.NotFound: pass
+                msg=await panel.send(view=TicketPanel(self,'staff'),file=discord.File(BANNER,filename=BANNER_FILE),allowed_mentions=discord.AllowedMentions.none())
+                with config.connect() as conn:
+                    conn.execute('UPDATE studio_settings SET staff_panel_message_id=? WHERE singleton=1 AND staff_panel_channel_id=?',(msg.id,panel.id))
+                self.bot.add_view(TicketPanel(self,'staff'),message_id=msg.id)
+            except discord.HTTPException: LOG.exception('Staff ticket panel unavailable')
+
     async def startup(self):
         async with self.startup_lock:
             st=config.get_settings()
@@ -382,10 +435,12 @@ class TicketService:
                 except (discord.Forbidden,discord.HTTPException):
                     LOG.exception('Cannot publish ticket panel')
 
-    async def open_ticket(self,guild,member,issue):
+    async def open_ticket(self,guild,member,issue,kind="public"):
         if not isinstance(member,discord.Member):
             return '✕ Server members only.'
-        details=self.configured(guild)
+        if kind=='staff' and not self.staff_request_allowed(member):
+            return '✕ Staff access only.'
+        details=self.staff_configured(guild) if kind=='staff' else self.configured(guild)
         if details is None:
             return '✕ Ticket system not configured.'
         _,_,category,_,roles=details
@@ -399,7 +454,7 @@ class TicketService:
             if store.is_ticket_blacklisted(guild.id, member.id):
                 return '✕ You are blacklisted from opening support tickets. Please contact server staff.'
             try:
-                ticket_id=store.open_ticket(guild.id,member.id,issue.strip())
+                ticket_id=store.open_ticket(guild.id,member.id,issue.strip(),panel_kind=kind)
             except sqlite3.IntegrityError:
                 return '✕ You already have an open ticket.'
             except sqlite3.Error:
@@ -409,7 +464,7 @@ class TicketService:
             deletion_success=False
             try:
                 channel=await guild.create_text_channel(
-                    name=f'ticket-{ticket_id:03d}',category=category,
+                    name=f'{"staff" if kind=="staff" else "ticket"}-{ticket_id:03d}',category=category,
                     overwrites=channel_overwrites(guild,member,roles),
                     topic=f'gt_bot-ticket:{ticket_id}:owner:{member.id}',
                     reason=f'GT Bot | Support ticket #{ticket_id} opened by {member.id}')
@@ -552,7 +607,7 @@ class TicketService:
         row=store.get_ticket(channel_id)
         if not row or row['state']!='open':
             return '✕ Ticket is not open.'
-        if not (interaction.user.id==row['owner_id'] or support_member(interaction.user)):
+        if not (interaction.user.id==row['owner_id'] or support_member(interaction.user,row.get("panel_kind","public"))):
             return '✕ Insufficient permissions.'
         async with self.lock:
             if not store.ticket_state(row['id'],'open','closing'):
@@ -563,7 +618,7 @@ class TicketService:
                 return '✓ Ticket already removed.'
             transcript_saved=False
             try:
-                details=self.configured(guild)
+                details=self.staff_configured(guild) if row.get("panel_kind")=="staff" else self.configured(guild)
                 if details is None:
                     raise RuntimeError('Ticket log misconfigured')
                 _,_,_,logs,_=details
@@ -578,7 +633,12 @@ class TicketService:
                 transcript_saved=True
             except Exception:
                 LOG.exception('Transcript failed for ticket #%s',row['id'])
-                await self.alert_transcript_failure(guild,row['id'],channel_id)
+                if row.get('panel_kind')!='staff':
+                    await self.alert_transcript_failure(guild,row['id'],channel_id)
+                else:
+                    LOG.error('Staff ticket transcript failed; leaving private ticket open')
+                    store.ticket_state(row['id'],'closing','open')
+                    return '✕ Staff transcript could not be saved; ticket remains open.'
             try:
                 await channel.delete(reason=f'GT Bot | Ticket #{row["id"]} closed by {interaction.user.id}')
             except (discord.Forbidden,discord.HTTPException):
@@ -591,6 +651,7 @@ class TicketService:
 def register_listeners(bot):
     service = TicketService(bot)
     bot.add_listener(service.startup, 'on_ready')
+    bot.add_listener(service.staff_startup, 'on_ready')
     settings = config.get_settings()
     guild_ref = discord.Object(id=settings.guild_id) if settings else None
 
